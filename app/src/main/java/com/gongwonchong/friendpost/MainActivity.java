@@ -10,12 +10,14 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -82,6 +84,8 @@ public class MainActivity extends Activity {
     private String commentUrl = "";
     private ValueCallback<Uri[]> fileCallback;
     private String saveText;
+    private boolean restarting;
+    private static long lastCrash;
     private final Runnable hideNotice = () -> notice.setVisibility(View.GONE);
 
     // ---------- 시작과 끝 ----------
@@ -158,7 +162,7 @@ public class MainActivity extends Activity {
         w.setBackgroundColor(getColor(R.color.blue));
         w.addJavascriptInterface(new Bridge(), "Android");
         w.setWebChromeClient(new Files());
-        w.setWebViewClient(new WebViewClient() {
+        w.setWebViewClient(new Client() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 return !HOST.equals(r.getUrl().getHost()); // 앱 기능이 붙은 화면이라 다른 사이트로 넘어가지 못하게 한다
@@ -307,7 +311,7 @@ public class MainActivity extends Activity {
                 if (v == shown()) showProgress(v);
             }
         });
-        w.setWebViewClient(new WebViewClient() {
+        w.setWebViewClient(new Client() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri url = r.getUrl();
@@ -435,6 +439,20 @@ public class MainActivity extends Activity {
             closePanel();
             callPage("pickFrom(" + links + ")"); // evaluateJavascript가 준 JSON이라 그대로 넣어도 안전하다
         });
+    }
+
+    /** 메모리가 부족해 웹 화면이 죽어도 앱이 꺼지지 않게 화면을 다시 만든다. 곧바로 또 죽으면 닫는다 */
+    private class Client extends WebViewClient {
+        @Override
+        public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
+            if (restarting) return true; // 화면 세 개에서 차례로 불린다
+            restarting = true;
+            long now = SystemClock.elapsedRealtime();
+            boolean again = lastCrash > 0 && now - lastCrash < 10000;
+            lastCrash = now;
+            if (again) finish(); else recreate();
+            return true;
+        }
     }
 
     // ---------- 버튼과 알림 ----------
