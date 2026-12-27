@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="blue">#156082</color>
+    <color name="blue_deep">#0F4A65</color>
+    <color name="blue_sub">#CFE3EC</color>
+    <color name="green">#196B24</color>
+    <color name="notice">#18242B</color>
+</resources>
