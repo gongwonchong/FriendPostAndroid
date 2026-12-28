@@ -28,6 +28,7 @@ $('openSet').onclick = () => {
   document.querySelector(`#themes input[value=${themePref()}]`).checked = true;
   $('ver').textContent = `버전 ${Android.version()}`;
   $('allCm').disabled = !S.myId;
+  $('replySw').checked = repliesOn();
   openDialog(true);
 };
 $('addDone').onclick = () => $('addDlg').close();
@@ -222,6 +223,11 @@ $('mDel').onclick = async () => {
 $('themes').onchange = (e) => {
   localStorage.setItem('theme', e.target.value);
   applyTheme();
+};
+$('replySw').onchange = (e) => {
+  localStorage.setItem('replies', e.target.checked ? 'on' : 'off');
+  render();
+  watchReplies(true);
 };
 $('login').onclick = () => Android.browse('https://nid.naver.com/nidlogin.login?url=' + encodeURIComponent('https://m.blog.naver.com/'), '네이버 로그인', false);
 $('logout').onclick = () => { if (confirm('네이버에서 로그아웃할까요?')) Android.logout(); };

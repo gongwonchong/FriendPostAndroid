@@ -2,6 +2,7 @@ package com.gongwonchong.friendpost;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.res.Configuration;
@@ -59,7 +60,7 @@ public class MainActivity extends Activity {
     private static final int NOTICE_MS = 6000;
 
     /** 네이버 화면을 쓰는 방식 */
-    private enum Use { POST, PICK, BROWSE }
+    private enum Use { POST, PICK, BROWSE, EDIT }
 
     private final ExecutorService net = Executors.newFixedThreadPool(6);
     private final Map<WebView, String> asked = new WeakHashMap<>(); // 화면마다 마지막으로 열라고 한 주소
@@ -143,7 +144,7 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (panel.getVisibility() == View.VISIBLE) {
             WebView w = shown();
-            if (w.canGoBack()) w.goBack(); else closePanel();
+            if (use != Use.EDIT && w.canGoBack()) w.goBack(); else leavePanel();
             return;
         }
         list.evaluateJavascript("goBack()", (handled) -> { if (!"true".equals(handled)) moveTaskToBack(true); });
@@ -221,7 +222,13 @@ public class MainActivity extends Activity {
         /** pick이면 화면에 있는 이웃을 담는 버튼을 함께 보여준다 */
         @JavascriptInterface
         public void browse(String url, String name, boolean pick) {
-            if (isNaver(Uri.parse(url))) runOnUiThread(() -> showBrowse(url, name, pick));
+            if (isNaver(Uri.parse(url))) runOnUiThread(() -> showBrowse(url, name, pick ? Use.PICK : Use.BROWSE));
+        }
+
+        /** 내 글의 수정 화면 */
+        @JavascriptInterface
+        public void edit(String url) {
+            if (isNaver(Uri.parse(url))) runOnUiThread(() -> showBrowse(url, "글 편집", Use.EDIT));
         }
 
         @JavascriptInterface
@@ -262,7 +269,7 @@ public class MainActivity extends Activity {
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        Button back = button("목록", R.color.blue, v -> closePanel());
+        Button back = button("목록", R.color.blue, v -> leavePanel());
         top.addView(back, new LinearLayout.LayoutParams(dp(68), dp(52)));
         title = new TextView(this);
         title.setTextColor(0xFFFFFFFF);
@@ -360,7 +367,9 @@ public class MainActivity extends Activity {
             bar.removeAllViews();
             readTab = addTab("글", v -> showTab(false));
             commentTab = addTab("댓글", v -> showTab(true));
-            if (!p.getBoolean("mine")) {
+            if (p.getBoolean("mine")) {
+                addAction("글 편집", R.color.blue_deep, "editPost()");
+            } else {
                 if ("todo".equals(p.getString("status"))) {
                     addAction("넘기기", R.color.blue_deep, "panelMark('skip')");
                     addAction("완료", R.color.green, "panelMark('done')");
@@ -375,11 +384,11 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void showBrowse(String url, String name, boolean pick) {
-        use = pick ? Use.PICK : Use.BROWSE;
+    private void showBrowse(String url, String name, Use how) {
+        use = how;
         title.setText(name);
         bar.removeAllViews();
-        if (pick) bar.addView(button("이 화면의 이웃 담기", R.color.green, v -> pickNeighbors()), new LinearLayout.LayoutParams(0, dp(52), 1));
+        if (use == Use.PICK) bar.addView(button("이 화면의 이웃 담기", R.color.green, v -> pickNeighbors()), new LinearLayout.LayoutParams(0, dp(52), 1));
         panel.setVisibility(View.VISIBLE);
         asked.remove(read); // 관리 화면은 열 때마다 새로 받는다
         show(read, url);
@@ -420,6 +429,19 @@ public class MainActivity extends Activity {
         return comment.getVisibility() == View.VISIBLE ? comment : read;
     }
 
+    /** 글을 고치는 중이면 쓰던 내용을 잃지 않게 물어보고 닫는다 */
+    private void leavePanel() {
+        if (use != Use.EDIT) {
+            closePanel();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setMessage("글 편집을 닫을까요? 저장하거나 발행하지 않은 내용은 사라질 수 있어요.")
+                .setPositiveButton("닫기", (d, which) -> closePanel())
+                .setNegativeButton("계속 쓰기", null)
+                .show();
+    }
+
     private void closePanel() {
         panel.setVisibility(View.GONE);
         hideNotice.run();
@@ -448,7 +470,7 @@ public class MainActivity extends Activity {
             if (restarting) return true; // 화면 세 개에서 차례로 불린다
             restarting = true;
             long now = SystemClock.elapsedRealtime();
-            boolean again = lastCrash > 0 && now - lastCrash < 10000;
+            boolean again = lastCrash > 0 && now - lastCrash < 60000;
             lastCrash = now;
             if (again) finish(); else recreate();
             return true;

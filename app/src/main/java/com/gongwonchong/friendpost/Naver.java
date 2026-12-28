@@ -9,12 +9,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** 웹에서 IIS가 하던 일: 정해 둔 네이버 주소 세 개만 대신 받는다. 로그인 쿠키는 보내지 않는다. */
+/** 웹에서 IIS가 하던 일: 정해 둔 네이버 주소 다섯 개만 대신 받는다. 로그인 쿠키는 보내지 않는다. */
 final class Naver {
     private static final String ID = "([A-Za-z0-9_-]{2,40})";
     private static final Pattern RSS = Pattern.compile("naver/rss/" + ID + "\\.xml");
     private static final Pattern LIST = Pattern.compile("naver/list/" + ID + "/(\\d{1,4})");
     private static final Pattern COUNT = Pattern.compile("naver/count/" + ID + "/(\\d{1,4})");
+    private static final Pattern INFO = Pattern.compile("naver/info/" + ID + "/(\\d{1,20})");
+    private static final Pattern COMMENTS = Pattern.compile("naver/comments/(\\d{1,20})/(\\d{1,20})/(\\d{1,2})");
     private static final int MAX_BYTES = 8 * 1024 * 1024;
 
     static final class Reply {
@@ -42,7 +44,21 @@ final class Naver {
         if (m.matches()) {
             return "https://m.blog.naver.com/api/blogs/" + m.group(1) + "/post-list?categoryNo=0&itemCount=30&page=" + m.group(2);
         }
+        m = INFO.matcher(path);
+        if (m.matches()) return "https://m.blog.naver.com/api/blogs/" + m.group(1) + "/posts/" + m.group(2) + "/comments-info";
+        m = COMMENTS.matcher(path);
+        if (m.matches()) {
+            String blogNo = m.group(1);
+            return "https://apis.naver.com/commentBox/cbox/web_naver_list_json.json?ticket=blog&pool=blogid&templateId=default&lang=ko"
+                    + "&objectId=" + blogNo + "_201_" + m.group(2) + "&groupId=" + blogNo + "&listType=OBJECT&pageType=more&page=" + m.group(3)
+                    + "&pageSize=50&indexSize=10&replyPageSize=10&followSize=5&initialize=true&useAltSort=true&sort=NEW&country=&_cv=&userType=&categoryId=";
+        }
         return null;
+    }
+
+    /** 댓글 목록과 거기에 쓰는 블로그 번호는 네이버 블로그 화면에서 온 요청만 받는다. 설정에서 켰을 때만 부른다 */
+    private static boolean needsReferer(String path) {
+        return path.startsWith("naver/info/") || path.startsWith("naver/comments/");
     }
 
     static Reply get(String path, String userAgent) throws IOException {
@@ -54,6 +70,7 @@ final class Naver {
             c.setReadTimeout(15000);
             c.setUseCaches(false);
             c.setRequestProperty("User-Agent", userAgent);
+            if (needsReferer(path)) c.setRequestProperty("Referer", "https://m.blog.naver.com/");
             int status = c.getResponseCode();
             if (status != 200) return new Reply(status, "");
             try (InputStream in = c.getInputStream()) {
