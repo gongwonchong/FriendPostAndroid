@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Insets;
@@ -87,6 +88,7 @@ public class MainActivity extends Activity {
     private final Map<WebView, Button> tabs = new HashMap<>(); // 지금 글에서 오갈 수 있는 화면과 그 버튼
 
     private Use use = Use.BROWSE;
+    private static final String BLOG_APP = "com.nhn.android.blog";
     private boolean keepPick; // 이웃을 담은 뒤 다시 열면 보던 목록을 이어서 보여준다
     private WebView lastPick;
     private JSONObject post = new JSONObject(); // 열어 둔 글
@@ -246,6 +248,22 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void save(String name, String text) {
             runOnUiThread(() -> startSave(name, text));
+        }
+
+        /** 네이버 블로그 앱이 설치되어 있고 쓸 수 있는지 */
+        @JavascriptInterface
+        public boolean hasBlogApp() {
+            try {
+                return getPackageManager().getApplicationInfo(BLOG_APP, 0).enabled;
+            } catch (PackageManager.NameNotFoundException e) {
+                return false;
+            }
+        }
+
+        /** 앱 스토어에서 네이버 블로그 앱을 보여준다 */
+        @JavascriptInterface
+        public void installBlogApp() {
+            runOnUiThread(() -> openOutside(Uri.parse("https://play.google.com/store/apps/details?id=" + BLOG_APP)));
         }
 
         /** 네이버에 로그인되어 있는지와 그 아이디를 naverAccount로 알려준다 */
@@ -565,20 +583,27 @@ public class MainActivity extends Activity {
     }
 
     // ---------- 버튼과 알림 ----------
-    /** 네이버 블로그 앱이 있으면 이 글을 거기서 연다. 글을 고치는 화면으로 바로 가는 주소는 공개되어 있지 않아 글까지만 연다 */
+    /** 설정에서 켰으면 이 글을 네이버 블로그 앱에서 연다. 수정 화면으로 바로 가는 주소는 찾지 못해 글까지만 연다 */
     private boolean openBlogApp() {
-        for (String host : new String[] {"m.blog.naver.com", "blog.naver.com"}) {
-            Uri url = Uri.parse("https://" + host + "/" + post.optString("blogId") + "/" + post.optString("logNo"));
+        if (!post.optBoolean("blogApp")) return false;
+        String id = post.optString("blogId");
+        String no = post.optString("logNo");
+        String[] urls = {
+                "naverblog2://postview?version=1&blogId=" + id + "&logNo=" + no, // 네이버 모바일 블로그의 '앱으로 보기'와 같은 주소
+                "https://m.blog.naver.com/" + id + "/" + no
+        };
+        for (String url : urls) {
             try {
-                startActivity(new Intent(Intent.ACTION_VIEW, url)
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))
                         .addCategory(Intent.CATEGORY_BROWSABLE)
-                        .setPackage("com.nhn.android.blog")
+                        .setPackage(BLOG_APP)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 return true;
             } catch (ActivityNotFoundException | SecurityException e) {
                 // 블로그 앱이 없거나 이 주소를 받지 않는다
             }
         }
+        toast("블로그 앱을 열지 못해 여기서 엽니다.");
         return false;
     }
 

@@ -12,6 +12,7 @@ function select(p) {
       editUrl: `https://blog.naver.com/${p.blogId}?Redirect=Update&logNo=${p.logNo}`,
       blogId: p.blogId,
       logNo: p.logNo,
+      blogApp: localStorage.getItem('blogApp') === 'on', // 설정의 '블로그 앱으로 편집'
       mine: mine(),
       status: status(p),
     }));

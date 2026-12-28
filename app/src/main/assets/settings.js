@@ -30,6 +30,8 @@ $('openSet').onclick = () => {
   $('allCm').disabled = !S.myId;
   Android.account();
   $('replySw').checked = repliesOn();
+  if (!Android.hasBlogApp()) localStorage.removeItem('blogApp'); // 켜 둔 뒤에 블로그 앱을 지웠다
+  $('appSw').checked = localStorage.getItem('blogApp') === 'on';
   openDialog(true);
 };
 $('addDone').onclick = () => $('addDlg').close();
@@ -244,6 +246,16 @@ $('mDel').onclick = async () => {
 $('themes').onchange = (e) => {
   localStorage.setItem('theme', e.target.value);
   applyTheme();
+};
+// 켤 때 블로그 앱이 있는지 확인하고, 없으면 켜지 않는다
+$('appSw').onchange = (e) => {
+  if (e.target.checked && !Android.hasBlogApp()) {
+    e.target.checked = false;
+    if (confirm('네이버 블로그 앱이 설치되어 있지 않아요. 설치 화면을 열까요? 설치한 뒤 다시 켜 주세요.')) Android.installBlogApp();
+    return;
+  }
+  localStorage.setItem('blogApp', e.target.checked ? 'on' : 'off');
+  if (e.target.checked) toast('블로그 앱을 확인했어요. 이제 글 편집을 블로그 앱으로 엽니다.');
 };
 $('replySw').onchange = (e) => {
   localStorage.setItem('replies', e.target.checked ? 'on' : 'off');
