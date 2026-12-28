@@ -37,6 +37,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -84,6 +86,8 @@ public class MainActivity extends Activity {
     private final Map<WebView, Button> tabs = new HashMap<>(); // 지금 글에서 오갈 수 있는 화면과 그 버튼
 
     private Use use = Use.BROWSE;
+    private boolean keepPick; // 이웃을 담은 뒤 다시 열면 보던 목록을 이어서 보여준다
+    private WebView lastPick;
     private JSONObject post = new JSONObject(); // 열어 둔 글
     private ValueCallback<Uri[]> fileCallback;
     private String saveText;
@@ -146,7 +150,7 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (panel.getVisibility() == View.VISIBLE) {
             WebView w = shown();
-            if (w != editor && w.canGoBack()) w.goBack(); else leavePanel();
+            if ((w != editor || use == Use.PICK) && w.canGoBack()) w.goBack(); else leavePanel();
             return;
         }
         list.evaluateJavascript("goBack()", (handled) -> { if (!"true".equals(handled)) moveTaskToBack(true); });
@@ -223,8 +227,14 @@ public class MainActivity extends Activity {
 
         /** pick이면 화면에 있는 이웃을 담는 버튼을 함께 보여준다 */
         @JavascriptInterface
-        public void browse(String url, String name, boolean pick) {
-            if (isNaver(Uri.parse(url))) runOnUiThread(() -> showBrowse(url, name, pick ? Use.PICK : Use.BROWSE));
+        public void browse(String url, String name) {
+            if (isNaver(Uri.parse(url))) runOnUiThread(() -> showBrowse(url, name));
+        }
+
+        /** 이웃을 담을 네이버 목록. 그룹은 PC용 화면에만 나와서 그것부터 연다 */
+        @JavascriptInterface
+        public void pick(String pcUrl, String mobileUrl) {
+            if (isNaver(Uri.parse(pcUrl)) && isNaver(Uri.parse(mobileUrl))) runOnUiThread(() -> showPick(pcUrl, mobileUrl));
         }
 
         @JavascriptInterface
@@ -390,6 +400,7 @@ public class MainActivity extends Activity {
                     addAction("남음으로", R.color.blue_deep, "panelMark(null)");
                 }
             }
+            keepPick = false;
             asked.remove(editor); // 편집기는 글을 열 때마다 새로 받는다
             panel.setVisibility(View.VISIBLE);
             showTab(mine ? comment : read);
@@ -398,18 +409,42 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void showBrowse(String url, String name, Use how) {
-        use = how;
+    private void showBrowse(String url, String name) {
+        use = Use.BROWSE;
         title.setText(name);
         bar.removeAllViews();
-        if (use == Use.PICK) bar.addView(button("이 화면의 이웃 담기", R.color.green, v -> pickNeighbors()), new LinearLayout.LayoutParams(0, dp(52), 1));
         panel.setVisibility(View.VISIBLE);
+        keepPick = false;
         asked.remove(read); // 관리 화면은 열 때마다 새로 받는다
         asked.remove(editor);
         show(read, url);
     }
 
+    private void showPick(String pcUrl, String mobileUrl) {
+        try {
+            post = new JSONObject().put("editUrl", pcUrl).put("url", mobileUrl);
+        } catch (JSONException e) {
+            throw new IllegalArgumentException(e);
+        }
+        use = Use.PICK;
+        title.setText("이웃 목록");
+        bar.removeAllViews();
+        tabs.clear();
+        addTab("PC용", editor);
+        addTab("휴대폰용", read);
+        bar.addView(button("이웃 담기", R.color.green, v -> pickNeighbors()), new LinearLayout.LayoutParams(0, dp(52), 1));
+        if (!keepPick) {
+            asked.remove(editor);
+            asked.remove(read);
+        }
+        WebView first = keepPick && lastPick == read ? read : editor;
+        keepPick = false;
+        panel.setVisibility(View.VISIBLE);
+        showTab(first);
+    }
+
     private void showTab(WebView w) {
+        if (use == Use.PICK) lastPick = w;
         show(w, post.optString(w == read ? "url" : w == comment ? "commentUrl" : "editUrl"));
         for (Map.Entry<WebView, Button> t : tabs.entrySet()) {
             boolean on = t.getKey() == w;
@@ -449,7 +484,7 @@ public class MainActivity extends Activity {
 
     /** 글을 고치는 중이면 쓰던 내용을 잃지 않게 물어보고 닫는다 */
     private void leavePanel() {
-        if (!asked.containsKey(editor)) { // 글 편집을 연 적이 없으면 바로 닫는다
+        if (use != Use.POST || !asked.containsKey(editor)) { // 글 편집을 연 적이 없으면 바로 닫는다
             closePanel();
             return;
         }
@@ -463,7 +498,7 @@ public class MainActivity extends Activity {
     private void closePanel() {
         panel.setVisibility(View.GONE);
         hideNotice.run();
-        asked.remove(editor);
+        if (use == Use.POST) asked.remove(editor);
         read.onPause(); // 글 속 동영상 소리가 계속 나지 않게
         comment.onPause();
         editor.onPause();
@@ -472,13 +507,20 @@ public class MainActivity extends Activity {
 
     /** 화면의 블로그 링크와 이름을 모아 피드 화면에 넘긴다. 고르는 일은 거기서 한다 */
     private void pickNeighbors() {
-        if (!isNaver(Uri.parse(String.valueOf(read.getUrl())))) return;
-        String js = "(function(){var out=[];(function walk(d){"
-                + "d.querySelectorAll('a[href]').forEach(function(a){out.push([a.href,(a.innerText||'').trim().slice(0,200)])});"
-                + "d.querySelectorAll('iframe,frame').forEach(function(f){try{if(f.contentDocument)walk(f.contentDocument)}catch(e){}})"
-                + "})(document);return out.slice(0,5000)})()";
-        read.evaluateJavascript(js, (links) -> {
+        WebView w = shown();
+        if (!isNaver(Uri.parse(String.valueOf(w.getUrl())))) return;
+        String js;
+        try (InputStream in = getAssets().open("pick.js")) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] part = new byte[4096];
+            for (int n; (n = in.read(part)) > 0; ) out.write(part, 0, n);
+            js = out.toString("UTF-8");
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        w.evaluateJavascript(js, (links) -> {
             closePanel();
+            keepPick = true; // 이어서 담을 수 있게 보던 쪽을 그대로 둔다
             callPage("pickFrom(" + links + ")"); // evaluateJavascript가 준 JSON이라 그대로 넣어도 안전하다
         });
     }
@@ -517,7 +559,7 @@ public class MainActivity extends Activity {
 
     private void addTab(String text, WebView w) {
         Button b = button(text, R.color.blue, v -> {
-            if (w != editor || asked.containsKey(editor) || !openBlogApp()) showTab(w);
+            if (use != Use.POST || w != editor || asked.containsKey(editor) || !openBlogApp()) showTab(w);
         });
         bar.addView(b, new LinearLayout.LayoutParams(0, dp(52), 1));
         tabs.put(w, b);

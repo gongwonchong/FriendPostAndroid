@@ -153,29 +153,51 @@ $('addOk').onclick = async () => {
   await addIds(ids);
 };
 $('openM').onclick = async () => {
-  if (await saveMyId()) Android.browse('https://m.blog.naver.com/BuddyList.naver?blogId=' + S.myId, '이웃 목록', true);
+  if (await saveMyId()) Android.pick('https://admin.blog.naver.com/BuddyListManage.naver?blogId=' + S.myId, 'https://m.blog.naver.com/BuddyList.naver?blogId=' + S.myId);
 };
 
-// 네이버 화면에서 모은 [주소, 글자] 목록. 메뉴 링크가 섞일 수 있어 담기 전에 고르게 한다
+// 네이버 화면에서 모은 [주소, 글자, 네이버 그룹] 목록. 메뉴 링크가 섞일 수 있어 담기 전에 고르게 한다
 function pickFrom(links) {
-  const found = new Map(); // 소문자 아이디 -> { id, name }
-  for (const [href, text] of links || []) {
+  const found = new Map(); // 소문자 아이디 -> { id, name, in: 네이버 그룹 }
+  for (const [href, text, from = ''] of links || []) {
     for (const id of extractIds(href)) {
       const key = id.toLowerCase();
       if (key === S.myId.toLowerCase()) continue;
       const name = text.split('\n')[0].trim();
       const old = found.get(key);
-      if (!old) found.set(key, { id, name }); else if (!old.name) old.name = name;
+      if (!old) { found.set(key, { id, name, in: from }); continue; }
+      old.name ||= name;
+      old.in ||= from;
     }
   }
-  if (!found.size) return say('이 화면에서 이웃을 찾지 못했어요. 로그인했는지, 이웃 목록이 보이는 화면인지 확인해 주세요.');
-  $('pickList').replaceChildren(...[...found.values()].map((f) => h('label', { className: 'mem' },
+  if (!found.size) return say('이 화면에서 이웃을 찾지 못했어요. 로그인했는지, 이웃 목록이 보이는 화면인지 확인하고, PC용과 휴대폰용을 바꿔 보세요.');
+  const all = [...found.values()];
+  showNaverGroups(all);
+  $('pickList').replaceChildren(...all.map((f) => h('label', { className: 'mem', 'data-in': f.in },
     h('input', { type: 'checkbox', value: f.id, checked: true, onchange: syncFound }),
-    h('span', {}, f.name || f.id, h('small', {}, f.name ? f.id : '')))));
-  syncFound();
+    h('span', {}, f.name || f.id, h('small', {}, [f.name && f.id, f.in].filter(Boolean).join(', '))))));
+  showOneGroup();
   $('pickDlg').showModal();
 }
-const foundBoxes = () => [...$('pickList').querySelectorAll('input')];
+// 네이버 그룹이 있으면 하나만 골라 볼 수 있게 한다. 지금 담는 그룹과 이름이 같은 것이 있으면 그것부터 보여준다
+function showNaverGroups(all) {
+  const count = new Map();
+  for (const f of all) if (f.in) count.set(f.in, (count.get(f.in) || 0) + 1);
+  $('pickIn').hidden = !count.size;
+  $('pickIn').replaceChildren(h('option', { value: '' }, `네이버 그룹 전체 (${all.length}명)`),
+    ...[...count].map(([name, n]) => h('option', { value: name }, `${name} (${n}명)`)));
+  $('pickIn').value = count.has(group) ? group : '';
+}
+function showOneGroup() {
+  const only = $('pickIn').value;
+  for (const row of $('pickList').children) {
+    row.hidden = !!only && row.dataset.in !== only;
+    row.querySelector('input').checked = !row.hidden;
+  }
+  syncFound();
+}
+$('pickIn').onchange = showOneGroup;
+const foundBoxes = () => [...$('pickList').querySelectorAll('label:not([hidden]) input')];
 function syncFound() {
   const boxes = foundBoxes();
   const n = boxes.filter((b) => b.checked).length;
@@ -227,9 +249,9 @@ $('replySw').onchange = (e) => {
   render();
   watchReplies(true);
 };
-$('login').onclick = () => Android.browse('https://nid.naver.com/nidlogin.login?url=' + encodeURIComponent('https://m.blog.naver.com/'), '네이버 로그인', false);
+$('login').onclick = () => Android.browse('https://nid.naver.com/nidlogin.login?url=' + encodeURIComponent('https://m.blog.naver.com/'), '네이버 로그인');
 $('logout').onclick = () => { if (confirm('네이버에서 로그아웃할까요?')) Android.logout(); };
-$('allCm').onclick = () => Android.browse('https://admin.blog.naver.com/AdminNaverCommentManageView.naver?blogId=' + S.myId, '전체 댓글 관리', false);
+$('allCm').onclick = () => Android.browse('https://admin.blog.naver.com/AdminNaverCommentManageView.naver?blogId=' + S.myId, '전체 댓글 관리');
 
 $('bSave').onclick = () => Android.save(`이웃목록-${new Date().toLocaleDateString('sv-SE')}.json`, JSON.stringify(api.state(), null, 2));
 $('bLoad').onclick = () => $('bFile').click();

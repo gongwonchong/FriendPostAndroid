@@ -131,6 +131,8 @@ summary { padding: 10px 0; }
 .mhead label, .all, .mem { display: flex; align-items: center; gap: 12px; min-height: 44px; }
 .mhead label { flex: 1 1 100%; font-weight: 600; }
 .mhead select { flex: 1; min-width: 0; }
+#pickIn { width: 100%; margin: 12px 0 8px; }
+.mem[hidden] { display: none; }
 .mem { padding: 6px 0; border-bottom: 1px solid var(--line); }
 .mem span { min-width: 0; }
 .mem small { display: block; color: var(--sub); }
