@@ -1,4 +1,4 @@
-# 이웃 새 글 (Android)
+# FriendPost (Android)
 
 네이버 블로그에서 고른 서로이웃 그룹의 새 글과 내 블로그 글을 모아 보고, 앱 안에서 공감과 댓글까지 하는 개인용 어플입니다. PC용 웹 [FriendPost](https://github.com/gongwonchong/FriendPost)와 같은 일을 하며, IIS나 서버가 필요 없습니다.
 
