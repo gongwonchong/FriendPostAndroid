@@ -308,7 +308,7 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
-        s.setUseWideViewPort(true); // PC용 관리 페이지도 화면 너비에 맞춘다
+        s.setUseWideViewPort(true); // PC용인 전체 댓글 관리 페이지도 화면 너비에 맞춘다
         s.setLoadWithOverviewMode(true);
         s.setBuiltInZoomControls(true);
         s.setDisplayZoomControls(false);

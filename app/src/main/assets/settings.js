@@ -152,11 +152,9 @@ $('addOk').onclick = async () => {
   $('addText').value = '';
   await addIds(ids);
 };
-async function openBuddy(url, name) {
-  if (await saveMyId()) Android.browse(url + S.myId, name, true);
-}
-$('openM').onclick = () => openBuddy('https://m.blog.naver.com/BuddyList.naver?blogId=', '이웃 목록');
-$('openPc').onclick = () => openBuddy('https://admin.blog.naver.com/BuddyListManage.naver?blogId=', '이웃 관리 (PC)');
+$('openM').onclick = async () => {
+  if (await saveMyId()) Android.browse('https://m.blog.naver.com/BuddyList.naver?blogId=' + S.myId, '이웃 목록', true);
+};
 
 // 네이버 화면에서 모은 [주소, 글자] 목록. 메뉴 링크가 섞일 수 있어 담기 전에 고르게 한다
 function pickFrom(links) {
@@ -170,7 +168,7 @@ function pickFrom(links) {
       if (!old) found.set(key, { id, name }); else if (!old.name) old.name = name;
     }
   }
-  if (!found.size) return say('이 화면에서 이웃을 찾지 못했어요. 다른 버튼(모바일 목록 / PC 관리)으로 열어 보세요.');
+  if (!found.size) return say('이 화면에서 이웃을 찾지 못했어요. 로그인했는지, 이웃 목록이 보이는 화면인지 확인해 주세요.');
   $('pickList').replaceChildren(...[...found.values()].map((f) => h('label', { className: 'mem' },
     h('input', { type: 'checkbox', value: f.id, checked: true, onchange: syncFound }),
     h('span', {}, f.name || f.id, h('small', {}, f.name ? f.id : '')))));
