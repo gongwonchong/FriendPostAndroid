@@ -8,6 +8,8 @@ function select(p) {
       title: p.title,
       url: `https://m.blog.naver.com/PostView.naver?blogId=${p.blogId}&logNo=${p.logNo}`,
       commentUrl: `https://m.blog.naver.com/CommentList.naver?blogId=${p.blogId}&logNo=${p.logNo}`,
+      // 편집기 주소를 바로 열면 편집기가 나오지 않는다고 해서 웹과 같이 블로그 주소를 거친다
+      editUrl: `https://blog.naver.com/${p.blogId}?Redirect=Update&logNo=${p.logNo}`,
       mine: mine(),
       status: status(p),
     }));
@@ -30,10 +32,6 @@ function panelClosed() {
     replyMemo[was.key].at = 0;
     watchReplies();
   }
-}
-// 내 글의 글 편집 버튼. 편집기 주소를 바로 열면 편집기가 나오지 않는다고 해서 웹과 같이 블로그 주소를 거친다
-function editPost() {
-  if (current) Android.edit(`https://blog.naver.com/${current.blogId}?Redirect=Update&logNo=${current.logNo}`);
 }
 // 휴대폰의 뒤로 가기. 여기서 닫을 것이 없으면 false를 돌려주고 앱이 뒤로 간다
 function goBack() {

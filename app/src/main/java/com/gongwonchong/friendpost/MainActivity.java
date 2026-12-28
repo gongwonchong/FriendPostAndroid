@@ -41,12 +41,15 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 피드 화면(list)은 앱에 든 HTML이고, 그 위에 네이버 화면(panel)을 겹쳐 연다.
@@ -60,7 +63,7 @@ public class MainActivity extends Activity {
     private static final int NOTICE_MS = 6000;
 
     /** 네이버 화면을 쓰는 방식 */
-    private enum Use { POST, PICK, BROWSE, EDIT }
+    private enum Use { POST, PICK, BROWSE }
 
     private final ExecutorService net = Executors.newFixedThreadPool(6);
     private final Map<WebView, String> asked = new WeakHashMap<>(); // 화면마다 마지막으로 열라고 한 주소
@@ -73,16 +76,15 @@ public class MainActivity extends Activity {
     private LinearLayout panel;
     private WebView read;
     private WebView comment;
+    private WebView editor;
     private TextView title;
     private ProgressBar progress;
     private LinearLayout notice;
     private LinearLayout bar;
-    private Button readTab;
-    private Button commentTab;
+    private final Map<WebView, Button> tabs = new HashMap<>(); // 지금 글에서 오갈 수 있는 화면과 그 버튼
 
     private Use use = Use.BROWSE;
-    private String postUrl = "";
-    private String commentUrl = "";
+    private JSONObject post = new JSONObject(); // 열어 둔 글
     private ValueCallback<Uri[]> fileCallback;
     private String saveText;
     private boolean restarting;
@@ -115,7 +117,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         net.shutdownNow();
-        for (WebView w : new WebView[] {list, read, comment}) {
+        for (WebView w : new WebView[] {list, read, comment, editor}) {
             ((ViewGroup) w.getParent()).removeView(w);
             w.destroy();
         }
@@ -144,7 +146,7 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (panel.getVisibility() == View.VISIBLE) {
             WebView w = shown();
-            if (use != Use.EDIT && w.canGoBack()) w.goBack(); else leavePanel();
+            if (w != editor && w.canGoBack()) w.goBack(); else leavePanel();
             return;
         }
         list.evaluateJavascript("goBack()", (handled) -> { if (!"true".equals(handled)) moveTaskToBack(true); });
@@ -225,12 +227,6 @@ public class MainActivity extends Activity {
             if (isNaver(Uri.parse(url))) runOnUiThread(() -> showBrowse(url, name, pick ? Use.PICK : Use.BROWSE));
         }
 
-        /** 내 글의 수정 화면 */
-        @JavascriptInterface
-        public void edit(String url) {
-            if (isNaver(Uri.parse(url))) runOnUiThread(() -> showBrowse(url, "글 편집", Use.EDIT));
-        }
-
         @JavascriptInterface
         public void notice(String text, String action) {
             runOnUiThread(() -> showNotice(text, action));
@@ -284,8 +280,12 @@ public class MainActivity extends Activity {
         read = makeNaver();
         comment = makeNaver();
         comment.setVisibility(View.GONE);
+        editor = makeNaver();
+        editor.setVisibility(View.GONE);
+        editor.getSettings().setUserAgentString(desktopAgent());
         pages.addView(read, fill());
         pages.addView(comment, fill());
+        pages.addView(editor, fill());
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         pages.addView(progress, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4), Gravity.TOP));
         p.addView(pages, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
@@ -323,6 +323,11 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri url = r.getUrl();
                 if (!r.isForMainFrame() || isNaver(url)) return false;
+                Uri safe = url.buildUpon().scheme("https").build();
+                if ("http".equals(url.getScheme()) && isNaver(safe)) { // 네이버가 http 주소로 넘겨도 앱 안에서 이어서 연다
+                    v.loadUrl(safe.toString());
+                    return true;
+                }
                 // 글에 걸린 다른 사이트는 브라우저로 연다. 네이버 앱을 띄우려는 주소는 무시한다
                 if ("https".equals(url.getScheme()) || "http".equals(url.getScheme())) openOutside(url);
                 return true;
@@ -347,6 +352,13 @@ public class MainActivity extends Activity {
         return w;
     }
 
+    /** 휴대폰으로 접속하면 네이버가 모바일 블로그로 넘겨 편집기가 열리지 않으므로, 글 편집만 PC 화면으로 받는다 */
+    private String desktopAgent() {
+        Matcher m = Pattern.compile("Chrome/[\\d.]+").matcher(userAgent);
+        return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                + (m.find() ? m.group() : "Chrome/120.0.0.0") + " Safari/537.36";
+    }
+
     private static boolean isNaver(Uri url) {
         String host = url.getHost();
         return "https".equals(url.getScheme()) && host != null && (host.equals("naver.com") || host.endsWith(".naver.com"));
@@ -359,26 +371,28 @@ public class MainActivity extends Activity {
 
     private void showPost(String json) {
         try {
-            JSONObject p = new JSONObject(json);
+            post = new JSONObject(json);
+            boolean mine = post.getBoolean("mine");
             use = Use.POST;
-            postUrl = p.getString("url");
-            commentUrl = p.getString("commentUrl");
-            title.setText(p.getString("title"));
+            title.setText(post.getString("title"));
             bar.removeAllViews();
-            readTab = addTab("글", v -> showTab(false));
-            commentTab = addTab("댓글", v -> showTab(true));
-            if (p.getBoolean("mine")) {
-                addAction("글 편집", R.color.blue_deep, "editPost()");
+            tabs.clear();
+            if (mine) { // 내 글은 댓글을 보거나 고치려고 고른다
+                addTab("댓글", comment);
+                addTab("글 편집", editor);
             } else {
-                if ("todo".equals(p.getString("status"))) {
+                addTab("글", read);
+                addTab("댓글", comment);
+                if ("todo".equals(post.getString("status"))) {
                     addAction("넘기기", R.color.blue_deep, "panelMark('skip')");
                     addAction("완료", R.color.green, "panelMark('done')");
                 } else {
                     addAction("남음으로", R.color.blue_deep, "panelMark(null)");
                 }
             }
+            asked.remove(editor); // 편집기는 글을 열 때마다 새로 받는다
             panel.setVisibility(View.VISIBLE);
-            showTab(p.getBoolean("mine")); // 내 글은 댓글을 보려고 고르는 것이라 댓글부터 연다
+            showTab(mine ? comment : read);
         } catch (JSONException e) {
             throw new IllegalArgumentException(e);
         }
@@ -391,22 +405,25 @@ public class MainActivity extends Activity {
         if (use == Use.PICK) bar.addView(button("이 화면의 이웃 담기", R.color.green, v -> pickNeighbors()), new LinearLayout.LayoutParams(0, dp(52), 1));
         panel.setVisibility(View.VISIBLE);
         asked.remove(read); // 관리 화면은 열 때마다 새로 받는다
+        asked.remove(editor);
         show(read, url);
     }
 
-    private void showTab(boolean comments) {
-        show(comments ? comment : read, comments ? commentUrl : postUrl);
-        readTab.setBackgroundColor(getColor(comments ? R.color.blue : R.color.blue_deep));
-        commentTab.setBackgroundColor(getColor(comments ? R.color.blue_deep : R.color.blue));
-        readTab.setSelected(!comments);
-        commentTab.setSelected(comments);
+    private void showTab(WebView w) {
+        show(w, post.optString(w == read ? "url" : w == comment ? "commentUrl" : "editUrl"));
+        for (Map.Entry<WebView, Button> t : tabs.entrySet()) {
+            boolean on = t.getKey() == w;
+            t.getValue().setBackgroundColor(getColor(on ? R.color.blue_deep : R.color.blue));
+            t.getValue().setSelected(on);
+        }
     }
 
     /** 이미 열려 있는 주소면 읽던 자리와 쓰던 댓글을 그대로 둔다. 그 사이 로그인했으면 다시 받는다 */
     private void show(WebView w, String url) {
-        read.setVisibility(w == read ? View.VISIBLE : View.GONE);
-        comment.setVisibility(w == comment ? View.VISIBLE : View.GONE);
-        (w == read ? comment : read).onPause();
+        for (WebView other : new WebView[] {read, comment, editor}) {
+            other.setVisibility(other == w ? View.VISIBLE : View.GONE);
+            if (other != w) other.onPause();
+        }
         w.onResume();
         if (!url.equals(asked.get(w))) {
             asked.put(w, url);
@@ -426,12 +443,13 @@ public class MainActivity extends Activity {
     }
 
     private WebView shown() {
+        if (editor.getVisibility() == View.VISIBLE) return editor;
         return comment.getVisibility() == View.VISIBLE ? comment : read;
     }
 
     /** 글을 고치는 중이면 쓰던 내용을 잃지 않게 물어보고 닫는다 */
     private void leavePanel() {
-        if (use != Use.EDIT) {
+        if (!asked.containsKey(editor)) { // 글 편집을 연 적이 없으면 바로 닫는다
             closePanel();
             return;
         }
@@ -445,8 +463,10 @@ public class MainActivity extends Activity {
     private void closePanel() {
         panel.setVisibility(View.GONE);
         hideNotice.run();
+        asked.remove(editor);
         read.onPause(); // 글 속 동영상 소리가 계속 나지 않게
         comment.onPause();
+        editor.onPause();
         callPage("panelClosed()");
     }
 
@@ -467,7 +487,7 @@ public class MainActivity extends Activity {
     private class Client extends WebViewClient {
         @Override
         public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
-            if (restarting) return true; // 화면 세 개에서 차례로 불린다
+            if (restarting) return true; // 화면마다 차례로 불린다
             restarting = true;
             long now = SystemClock.elapsedRealtime();
             boolean again = lastCrash > 0 && now - lastCrash < 60000;
@@ -478,10 +498,10 @@ public class MainActivity extends Activity {
     }
 
     // ---------- 버튼과 알림 ----------
-    private Button addTab(String text, View.OnClickListener onClick) {
-        Button b = button(text, R.color.blue, onClick);
+    private void addTab(String text, WebView w) {
+        Button b = button(text, R.color.blue, v -> showTab(w));
         bar.addView(b, new LinearLayout.LayoutParams(0, dp(52), 1));
-        return b;
+        tabs.put(w, b);
     }
 
     private void addAction(String text, int color, String js) {
