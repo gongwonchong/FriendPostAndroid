@@ -28,6 +28,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -296,8 +297,11 @@ public class MainActivity extends Activity {
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        Button back = button("목록", R.color.blue, v -> leavePanel());
-        top.addView(back, new LinearLayout.LayoutParams(dp(68), dp(52)));
+        ImageButton back = new ImageButton(this, null, android.R.attr.borderlessButtonStyle);
+        back.setImageResource(R.drawable.ic_back);
+        back.setContentDescription("뒤로");
+        back.setOnClickListener(v -> leavePanel());
+        top.addView(back, new LinearLayout.LayoutParams(dp(52), dp(52)));
         title = new TextView(this);
         title.setTextColor(0xFFFFFFFF);
         title.setTextSize(16);
