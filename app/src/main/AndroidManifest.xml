@@ -3,6 +3,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- 네이버 로그인 정보가 다른 곳으로 복사되지 않게 자동 백업은 끈다. 이웃 목록은 앱의 백업 저장으로 옮긴다 -->
+    <!-- 글 편집을 네이버 블로그 앱으로 열기 위해 그 앱이 있는지 알아본다 -->
+    <queries>
+        <package android:name="com.nhn.android.blog" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/no_backup"

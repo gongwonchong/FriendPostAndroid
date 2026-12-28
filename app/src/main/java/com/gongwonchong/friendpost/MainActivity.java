@@ -498,8 +498,27 @@ public class MainActivity extends Activity {
     }
 
     // ---------- 버튼과 알림 ----------
+    /** 네이버 블로그 앱이 있으면 이 글을 거기서 연다. 글을 고치는 화면으로 바로 가는 주소는 공개되어 있지 않아 글까지만 연다 */
+    private boolean openBlogApp() {
+        for (String host : new String[] {"m.blog.naver.com", "blog.naver.com"}) {
+            Uri url = Uri.parse("https://" + host + "/" + post.optString("blogId") + "/" + post.optString("logNo"));
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, url)
+                        .addCategory(Intent.CATEGORY_BROWSABLE)
+                        .setPackage("com.nhn.android.blog")
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return true;
+            } catch (ActivityNotFoundException | SecurityException e) {
+                // 블로그 앱이 없거나 이 주소를 받지 않는다
+            }
+        }
+        return false;
+    }
+
     private void addTab(String text, WebView w) {
-        Button b = button(text, R.color.blue, v -> showTab(w));
+        Button b = button(text, R.color.blue, v -> {
+            if (w != editor || asked.containsKey(editor) || !openBlogApp()) showTab(w);
+        });
         bar.addView(b, new LinearLayout.LayoutParams(0, dp(52), 1));
         tabs.put(w, b);
     }

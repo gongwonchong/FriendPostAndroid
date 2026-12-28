@@ -10,6 +10,8 @@ function select(p) {
       commentUrl: `https://m.blog.naver.com/CommentList.naver?blogId=${p.blogId}&logNo=${p.logNo}`,
       // 편집기 주소를 바로 열면 편집기가 나오지 않는다고 해서 웹과 같이 블로그 주소를 거친다
       editUrl: `https://blog.naver.com/${p.blogId}?Redirect=Update&logNo=${p.logNo}`,
+      blogId: p.blogId,
+      logNo: p.logNo,
       mine: mine(),
       status: status(p),
     }));
