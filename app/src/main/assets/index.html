@@ -91,7 +91,8 @@ applyTheme();
       <section>
         <h3>네이버</h3>
         <p>한 번 로그인하면 앱을 닫아도 유지됩니다. 비밀번호는 네이버 화면에서만 입력합니다.</p>
-        <div class="line"><button id="login">로그인</button><button id="logout">로그아웃</button><button id="allCm">전체 댓글 관리</button></div>
+        <p id="naverId" role="status" hidden></p>
+        <div class="line"><button id="login" hidden>로그인</button><button id="logout" hidden>로그아웃</button><button id="allCm">전체 댓글 관리</button></div>
       </section>
       <section>
         <label class="switch"><b>답글 안 단 댓글 표시</b><input type="checkbox" role="switch" id="replySw" aria-describedby="replyInfo replyWarn"></label>

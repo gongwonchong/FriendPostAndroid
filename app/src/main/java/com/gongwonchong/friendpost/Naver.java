@@ -9,7 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** 웹에서 IIS가 하던 일: 정해 둔 네이버 주소 다섯 개만 대신 받는다. 로그인 쿠키는 보내지 않는다. */
+/** 웹에서 IIS가 하던 일: 정해 둔 네이버 주소 다섯 개만 대신 받는다. 로그인 쿠키는 보내지 않는다(로그인한 아이디를 알아보는 myId만 예외). */
 final class Naver {
     private static final String ID = "([A-Za-z0-9_-]{2,40})";
     private static final Pattern RSS = Pattern.compile("naver/rss/" + ID + "\\.xml");
@@ -76,6 +76,41 @@ final class Naver {
             try (InputStream in = c.getInputStream()) {
                 return new Reply(200, read(in));
             }
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    private static final Pattern MY_BLOG = Pattern.compile("https?://(?:m\\.)?blog\\.naver\\.com/(?:" + ID + "/?(?:\\?.*)?|[^?]*\\?(?:.*&)?blogId=" + ID + "(?:&.*)?)");
+    private static final Pattern MOVE = Pattern.compile("location(?:\\.href)?\\s*=\\s*['\"]([^'\"]+)['\"]|location\\.replace\\(\\s*['\"]([^'\"]+)['\"]");
+
+    /** 내 블로그 주소에서 아이디를 꺼낸다. 아니면 빈 글자 */
+    static String idIn(String url) {
+        Matcher m = MY_BLOG.matcher(url);
+        if (!m.matches()) return "";
+        return m.group(1) != null ? m.group(1) : m.group(2);
+    }
+
+    /** 로그인한 사람의 블로그 아이디. 네이버의 '내 블로그' 주소가 넘겨 주는 곳을 보고 안다. 알 수 없으면 빈 글자 */
+    static String myId(String cookies, String userAgent) throws IOException {
+        URL from = new URL("https://blog.naver.com/MyBlog.naver"); // 로그인 쿠키는 이 주소로만 보낸다
+        HttpURLConnection c = (HttpURLConnection) from.openConnection();
+        try {
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(15000);
+            c.setUseCaches(false);
+            c.setInstanceFollowRedirects(false);
+            c.setRequestProperty("User-Agent", userAgent);
+            c.setRequestProperty("Cookie", cookies);
+            int status = c.getResponseCode();
+            String to = status >= 300 && status < 400 ? c.getHeaderField("Location") : null;
+            if (status == 200) {
+                try (InputStream in = c.getInputStream()) {
+                    Matcher m = MOVE.matcher(read(in));
+                    if (m.find()) to = m.group(1) != null ? m.group(1) : m.group(2);
+                }
+            }
+            return to == null ? "" : idIn(new URL(from, to).toString());
         } finally {
             c.disconnect();
         }

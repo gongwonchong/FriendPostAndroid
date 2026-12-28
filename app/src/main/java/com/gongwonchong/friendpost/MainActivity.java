@@ -247,10 +247,31 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> startSave(name, text));
         }
 
+        /** 네이버에 로그인되어 있는지와 그 아이디를 naverAccount로 알려준다 */
+        @JavascriptInterface
+        public void account() {
+            net.execute(() -> {
+                String cookies = CookieManager.getInstance().getCookie("https://blog.naver.com");
+                if (!isLoggedIn()) {
+                    callPage("naverAccount(false, '')");
+                    return;
+                }
+                callPage("naverAccount(true, '')"); // 아이디를 받는 동안에도 로그아웃 버튼은 보이게 한다
+                String id = "";
+                try {
+                    id = Naver.myId(cookies, desktopAgent());
+                } catch (IOException | IllegalArgumentException e) {
+                    // 아이디를 모르면 로그인됐다고만 보여준다
+                }
+                if (isLoggedIn()) callPage("naverAccount(true, " + JSONObject.quote(id) + ")");
+            });
+        }
+
         @JavascriptInterface
         public void logout() {
             runOnUiThread(() -> CookieManager.getInstance().removeAllCookies((ok) -> {
                 CookieManager.getInstance().flush();
+                account();
                 toast("네이버에서 로그아웃했어요.");
             }));
         }

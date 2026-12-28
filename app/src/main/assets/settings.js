@@ -28,6 +28,7 @@ $('openSet').onclick = () => {
   document.querySelector(`#themes input[value=${themePref()}]`).checked = true;
   $('ver').textContent = `버전 ${Android.version()}`;
   $('allCm').disabled = !S.myId;
+  Android.account();
   $('replySw').checked = repliesOn();
   openDialog(true);
 };
@@ -249,6 +250,13 @@ $('replySw').onchange = (e) => {
   render();
   watchReplies(true);
 };
+// 앱이 알려주는 네이버 로그인 상태. 아이디를 알아내지 못했으면 id가 비어 있다
+function naverAccount(on, id) {
+  $('login').hidden = on;
+  $('logout').hidden = !on;
+  $('naverId').hidden = !on;
+  $('naverId').replaceChildren(...(id ? [h('b', {}, id), ' 아이디로 로그인되어 있습니다.'] : ['로그인되어 있습니다.']));
+}
 $('login').onclick = () => Android.browse('https://nid.naver.com/nidlogin.login?url=' + encodeURIComponent('https://m.blog.naver.com/'), '네이버 로그인');
 $('logout').onclick = () => { if (confirm('네이버에서 로그아웃할까요?')) Android.logout(); };
 $('allCm').onclick = () => Android.browse('https://admin.blog.naver.com/AdminNaverCommentManageView.naver?blogId=' + S.myId, '전체 댓글 관리');

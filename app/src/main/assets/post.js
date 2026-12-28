@@ -30,6 +30,7 @@ function panelClosed() {
   const was = current;
   current = null;
   render();
+  if ($('addDlg').open && !$('sBox').hidden) Android.account(); // 로그인하고 돌아왔을 수 있다
   if (was && leftOf(was)) { // 댓글 화면에서 답글을 달았을 수 있으니 바로 다시 확인한다
     replyMemo[was.key].at = 0;
     watchReplies();
